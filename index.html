@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Our New Year Journey</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #111; font-family: system-ui, -apple-system, sans-serif;
+    touch-action: none;
+  }
+  canvas#game { display: block; width: 100%; height: 100%; }
+
+  /* Top HUD */
+  #hud-top {
+    position: fixed; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; z-index: 10;
+  }
+  .pill {
+    background: rgba(15, 18, 28, 0.78); backdrop-filter: blur(8px);
+    color: #fff; padding: 8px 14px; border-radius: 18px;
+    border: 1px solid rgba(255,255,255,0.18); font-size: 13px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #chapter-title { font-weight: 700; font-size: 14px; color: #ffcf70; }
+  #task-text { font-size: 12px; color: #e6ecf5; margin-top: 2px; max-width: 220px; }
+  #day-nav { pointer-events: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  #day-nav button {
+    background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 12px; padding: 6px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  #day-nav button.active { background: #ff5f8a; border-color: #ff8fb0; }
+
+  /* Virtual Joystick */
+  #joystick-zone {
+    position: fixed; bottom: 26px; left: 26px;
+    width: 124px; height: 124px; border-radius: 50%;
+    background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.28);
+    touch-action: none; z-index: 15;
+  }
+  #joystick-knob {
+    position: absolute; width: 52px; height: 52px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff9ab8, #ff4d7d);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    left: 34px; top: 34px; pointer-events: none;
+  }
+
+  /* Contextual Action Buttons */
+  #actions {
+    position: fixed; bottom: 30px; right: 24px;
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+    z-index: 15;
+  }
+  .action-btn {
+    padding: 12px 18px; border-radius: 24px; border: none;
+    font-weight: 700; font-size: 14px; color: #fff; cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4); display: none;
+    animation: popIn 0.2s ease-out;
+  }
+  .action-btn.show { display: block; }
+  #btn-hug { background: linear-gradient(135deg, #ff5f8a, #ff2e63); }
+  #btn-kiss { background: linear-gradient(135deg, #ff7eb3, #ff477e); }
+  #btn-enter { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+  #btn-task { background: linear-gradient(135deg, #f59e0b, #d97706); }
+  #btn-selfie { background: linear-gradient(135deg, #10b981, #059669); }
+
+  @keyframes popIn {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* Selfie Modal */
+  #selfie-modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 30; padding: 20px;
+  }
+  #selfie-modal.open { display: flex; }
+  #selfie-preview {
+    max-width: 92vw; max-height: 70vh; border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.65); background: #fff;
+  }
+  .modal-btns { display: flex; gap: 12px; margin-top: 16px; }
+  .modal-btns button {
+    padding: 12px 20px; border-radius: 22px; border: none;
+    font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  #btn-download { background: #10b981; color: #fff; }
+  #btn-close-selfie { background: rgba(255,255,255,0.2); color: #fff; }
+
+  /* Toast */
+  #toast {
+    position: fixed; top: 82px; left: 50%; transform: translateX(-50%);
+    background: rgba(255, 95, 138, 0.95); color: #fff;
+    padding: 8px 18px; border-radius: 20px; font-weight: 700; font-size: 13px;
+    z-index: 25; display: none; box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud-top">
+  <div class="pill">
+    <div id="chapter-title">Day 1: Paris</div>
+    <div id="task-text">Task: Grab coffee & walk to Eiffel Tower</div>
+  </div>
+  <div id="day-nav">
+    <button data-day="0" class="active">D1 Paris</button>
+    <button data-day="1">D2 Taj</button>
+    <button data-day="2">D3 Punjab</button>
+    <button data-day="3">D4 Kashmir</button>
+    <button data-day="4">Dec 31</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="joystick-zone">
+  <div id="joystick-knob"></div>
+</div>
+
+<div id="actions">
+  <button id="btn-task" class="action-btn">✨ Do Task</button>
+  <button id="btn-hug" class="action-btn">🤗 Hug Him</button>
+  <button id="btn-kiss" class="action-btn">😘 Kiss</button>
+  <button id="btn-enter" class="action-btn">🏍️ Enter</button>
+  <button id="btn-selfie" class="action-btn">📸 Take Selfie</button>
+</div>
+
+<div id="selfie-modal">
+  <img id="selfie-preview" alt="Selfie Preview" />
+  <div class="modal-btns">
+    <button id="btn-download">⬇️ Download Selfie</button>
+    <button id="btn-close-selfie">Close</button>
+  </div>
+</div>
+
+<script>
+// =========================================================
+// OPTIONAL: Replace these URLs with your generated PNG files
+// uploaded into an `assets/` folder on GitHub!
+// If left empty (""), built-in styled characters are drawn.
+// =========================================================
+const CHARACTER_ASSETS = {
+  girl: {
+    normal: "",   // e.g., "assets/girl_paris_bodycon.png"
+    punjab: "",   // e.g., "assets/girl_punjab.png"
+    kashmir: "",  // e.g., "assets/girl_kashmir.png"
+  },
+  boy: {
+    normal: "",   // e.g., "assets/boy_normal.png"
+    punjab: "",   // e.g., "assets/boy_punjab.png"
+    kashmir: "",  // e.g., "assets/boy_kashmir.png"
+  }
+};
+
+// =========================================================
+// EDITABLE STORY, DIALOGUES & TASKS (Type your own here!)
+// =========================================================
+const CHAPTERS = [
+  {
+    title: "Day 1: Paris Dream",
+    dateLabel: "Paris • Dec 27, 2026",
+    outfit: "normal",
+    skyTop: "#1f2947", skyBot: "#d97d6b", ground: "#3c3b4a",
+    landmark: "eiffel",
+    taskLabel: "Walk to the Café/Task spot, then take a selfie!",
+    taskBtnText: "☕ Get Coffee",
+    vehicle: { x: 0.16, y: 0.72, type: "car", label: "Enter Taxi" },
+    taskSpot: { x: 0.75, y: 0.68 },
+    selfieSpot: { x: 0.52, y: 0.56 },
+    lines: [
+      "വേഗം റെഡിയാകൂ, ഫ്ലൈറ്റ് മിസ്സാകും!",
+      "പാരീസ് കണ്ടോ? നല്ല തണുപ്പുണ്ട് അല്ലേ?",
+      "ആ കഫേയിൽ പോയി കോഫി എടുത്തിട്ട് വാ!",
+      "ഈഫൽ ടവറിന്റെ മുന്നിൽ ഒരു സെൽഫി എടുക്കാം!"
+    ],
+    gfDress: "#7b3f3f", bfShirt: "#1c1f24", bfPants: "#c8b99e"
+  },
+  {
+    title: "Day 2: Taj Mahal",
+    dateLabel: "Agra • Dec 28, 2026",
+    outfit: "normal",
+    skyTop: "#386fa4", skyBot: "#ffd194", ground: "#4a6b48",
+    landmark: "taj",
+    taskLabel: "Order 2 hot teas at the stall, then selfie!",
+    taskBtnText: "🍵 Buy Chai",
+    vehicle: { x: 0.15, y: 0.74, type: "bike", label: "Enter Bike" },
+    taskSpot: { x: 0.80, y: 0.70 },
+    selfieSpot: { x: 0.50, y: 0.55 },
+    lines: [
+      "ഇന്ന് നേരത്തെ ഇറങ്ങാം, താജ്മഹൽ കാണണ്ടേ?",
+      "നല്ലൊരു ആംഗിളിൽ നിന്ന് ഫോട്ടോ എടുക്കാം!",
+      "അവിടെ പോയി ചൂട് ചായ വാങ്ങി വാ.",
+      "ഇങ്ങോട്ട് വാ, ഒരു ഹഗ് താ!"
+    ],
+    gfDress: "#8b453a", bfShirt: "#1c1f24", bfPants: "#c8b99e"
+  },
+  {
+    title: "Day 3: Colors of Punjab",
+    dateLabel: "Punjab • Dec 29, 2026",
+    outfit: "punjab",
+    skyTop: "#e07a5f", skyBot: "#f4d35e", ground: "#6b8e23",
+    landmark: "punjab",
+    taskLabel: "Serve Paneer & Lassi at the Dhaba, then selfie!",
+    taskBtnText: "🥘 Serve Food",
+    vehicle: { x: 0.16, y: 0.73, type: "bike", label: "Enter Bike" },
+    taskSpot: { x: 0.78, y: 0.69 },
+    selfieSpot: { x: 0.50, y: 0.56 },
+    lines: [
+      "ഈ പഞ്ചാബി ഡ്രസ്സ് നിനക്ക് അടിപൊളിയാണ്!",
+      "ധാബയിൽ നല്ല പനീറും ലസ്സിയും ഉണ്ട്.",
+      "ഇവിടെ പോസ് ചെയ്ത് ഒരു സെൽഫി എടുക്കാം!"
+    ],
+    gfDress: "#b5214d", bfShirt: "#7f1d1d", bfPants: "#f5ebd6"
+  },
+  {
+    title: "Day 4: Snowy Kashmir",
+    dateLabel: "Kashmir • Dec 30, 2026",
+    outfit: "kashmir",
+    skyTop: "#2c3e50", skyBot: "#9fb8c9", ground: "#dde6ed",
+    landmark: "kashmir",
+    taskLabel: "Collect warm gloves & throw snowballs!",
+    taskBtnText: "❄️ Throw Snowball",
+    vehicle: { x: 0.17, y: 0.74, type: "bike", label: "Enter Bike" },
+    taskSpot: { x: 0.76, y: 0.68 },
+    selfieSpot: { x: 0.50, y: 0.56 },
+    lines: [
+      "നല്ല തണുപ്പുണ്ട്, സ്വെറ്റർ മറക്കണ്ട!",
+      "നോക്കല്ലേ, സ്നോബോൾ വരുന്നു!",
+      "നാളെ ന്യൂ ഇയർ ആണ്, ഒരു സെൽഫി എടുക്കാം!"
+    ],
+    gfDress: "#7c3030", bfShirt: "#2c3e50", bfPants: "#a8987e"
+  },
+  {
+    title: "Grand Finale: New Year Night",
+    dateLabel: "Ooty • Dec 31, 2026",
+    outfit: "kashmir",
+    skyTop: "#060b19", skyBot: "#122647", ground: "#101a29",
+    landmark: "newyear",
+    taskLabel: "Watch the dolphins, hug under the Ice-Blue Tree!",
+    taskBtnText: "☕ Drink Hot Chai",
+    vehicle: { x: 0.18, y: 0.75, type: "bike", label: "Enter Bike" },
+    taskSpot: { x: 0.78, y: 0.70 },
+    selfieSpot: { x: 0.50, y: 0.56 },
+    lines: [
+      "വേഗം വാ, നമുക്ക് പുറത്തുപോകാം!",
+      "ആകാശവും ഡോൾഫിനുകളും കണ്ടോ?",
+      "കൈ വിടരുത്, ന്യൂ ഇയർ വരുന്നു!",
+      "Happy New Year, Love! ❤️"
+    ],
+    gfDress: "#7c3030", bfShirt: "#2c3e50", bfPants: "#a8987e"
+  }
+];
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+// State
+let currentDay = 0;
+let player = { x: 0.35, y: 0.74, speed: 0.28, facing: 1 };
+let boy = { x: 0.52, y: 0.66, talking: false, talkTimer: 0, lineIndex: 0, mouthOpen: false };
+let animState = { type: "none", timer: 0 }; // "hug", "kiss", "ride"
+let taskDone = false;
+let hearts = [];
+let snowflakes = Array.from({ length: 65 }, () => ({
+  x: Math.random(), y: Math.random(), r: 1.5 + Math.random() * 2.5, s: 0.04 + Math.random() * 0.08
+}));
+
+// Load optional custom images
+const loadedImgs = { girl: {}, boy: {} };
+for (const role of ["girl", "boy"]) {
+  for (const [k, url] of Object.entries(CHARACTER_ASSETS[role])) {
+    if (url) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = url;
+      loadedImgs[role][k] = img;
+    }
+  }
+}
+
+// UI Elements
+const titleEl = document.getElementById("chapter-title");
+const taskEl = document.getElementById("task-text");
+const toastEl = document.getElementById("toast");
+const btnHug = document.getElementById("btn-hug");
+const btnKiss = document.getElementById("btn-kiss");
+const btnEnter = document.getElementById("btn-enter");
+const btnTask = document.getElementById("btn-task");
+const btnSelfie = document.getElementById("btn-selfie");
+const selfieModal = document.getElementById("selfie-modal");
+const selfiePreview = document.getElementById("selfie-preview");
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.display = "block";
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(() => (toastEl.style.display = "none"), 2200);
+}
+
+function loadDay(idx) {
+  currentDay = idx;
+  taskDone = false;
+  animState = { type: "none", timer: 0 };
+  player.x = 0.30; player.y = 0.74;
+  boy.x = 0.52; boy.y = 0.66;
+  boy.lineIndex = 0; boy.talkTimer = 0;
+  const ch = CHAPTERS[idx];
+  titleEl.textContent = ch.title;
+  taskEl.textContent = "Task: " + ch.taskLabel;
+  btnTask.textContent = ch.taskBtnText;
+  btnEnter.textContent = "🏍️ " + ch.vehicle.label;
+  document.querySelectorAll("#day-nav button").forEach((b, i) => {
+    b.classList.toggle("active", i === idx);
+  });
+}
+
+document.querySelectorAll("#day-nav button").forEach(btn => {
+  btn.addEventListener("click", () => loadDay(Number(btn.dataset.day)));
+});
+loadDay(0);
+
+// Joystick
+const joyZone = document.getElementById("joystick-zone");
+const joyKnob = document.getElementById("joystick-knob");
+let joy = { active: false, dx: 0, dy: 0 };
+
+function updateJoy(clientX, clientY) {
+  const rect = joyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = clientX - cx, dy = clientY - cy;
+  const max = 42;
+  const d = Math.hypot(dx, dy);
+  if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
+  joy.dx = dx / max; joy.dy = dy / max;
+  joyKnob.style.left = (36 + dx) + "px";
+  joyKnob.style.top = (36 + dy) + "px";
+}
+
+joyZone.addEventListener("pointerdown", e => {
+  joy.active = true;
+  joyZone.setPointerCapture(e.pointerId);
+  updateJoy(e.clientX, e.clientY);
+});
+joyZone.addEventListener("pointermove", e => {
+  if (joy.active) updateJoy(e.clientX, e.clientY);
+});
+const endJoy = () => {
+  joy.active = false; joy.dx = 0; joy.dy = 0;
+  joyKnob.style.left = "36px"; joyKnob.style.top = "36px";
+};
+joyZone.addEventListener("pointerup", endJoy);
+joyZone.addEventListener("pointercancel", endJoy);
+
+// Keyboard support for desktop testing
+const keys = {};
+window.addEventListener("keydown", e => (keys[e.key.toLowerCase()] = true));
+window.addEventListener("keyup", e => (keys[e.key.toLowerCase()] = false));
+
+// Spawn hearts
+function spawnHearts(x, y, count = 12) {
+  for (let i = 0; i < count; i++) {
+    hearts.push({
+      x: x + (Math.random() - 0.5) * 0.08,
+      y: y - 0.05,
+      vx: (Math.random() - 0.5) * 0.08,
+      vy: -0.10 - Math.random() * 0.12,
+      life: 1.4
+    });
+  }
+}
+
+// Button Handlers
+btnHug.addEventListener("click", () => {
+  animState = { type: "hug", timer: 2.0 };
+  spawnHearts((player.x + boy.x) / 2, boy.y - 0.06, 16);
+  showToast("🤗 Warm Hug!");
+});
+btnKiss.addEventListener("click", () => {
+  animState = { type: "kiss", timer: 1.6 };
+  spawnHearts((player.x + boy.x) / 2, boy.y - 0.10, 20);
+  showToast("😘 Sweet Kiss!");
+});
+btnEnter.addEventListener("click", () => {
+  if (animState.type === "ride") {
+    animState.type = "none";
+    showToast("Got off vehicle");
+  } else {
+    animState = { type: "ride", timer: 999 };
+    showToast("Riding together! 🏍️");
+  }
+});
+btnTask.addEventListener("click", () => {
+  taskDone = true;
+  taskEl.textContent = "Task Completed! Now take a selfie 📸";
+  spawnHearts(player.x, player.y - 0.05, 10);
+  showToast("Task Complete! ✨");
+});
+
+// Selfie Generator (with PNG Download!)
+let latestSelfieURL = "";
+btnSelfie.addEventListener("click", () => {
+  const ch = CHAPTERS[currentDay];
+  const off = document.createElement("canvas");
+  off.width = 720; off.height = 900;
+  const octx = off.getContext("2d");
+
+  // White Polaroid Frame
+  octx.fillStyle = "#fff";
+  octx.fillRect(0, 0, off.width, off.height);
+
+  // Photo Area
+  octx.save();
+  octx.beginPath();
+  octx.rect(40, 40, 640, 720);
+  octx.clip();
+
+  // Background Sky
+  const g = octx.createLinearGradient(0, 40, 0, 760);
+  g.addColorStop(0, ch.skyTop);
+  g.addColorStop(1, ch.skyBot);
+  octx.fillStyle = g;
+  octx.fillRect(40, 40, 640, 720);
+
+  // Draw Landmark in background
+  drawLandmark(octx, ch.landmark, 720, 760);
+
+  // Close-up Selfie Couple
+  drawCharacter(octx, 275, 760, 2.2, "girl", ch, false, false);
+  drawCharacter(octx, 445, 750, 2.35, "boy", ch, true, false);
+  octx.restore();
+
+  // Caption text
+  octx.fillStyle = "#222";
+  octx.font = "bold 36px system-ui, sans-serif";
+  octx.textAlign = "center";
+  octx.fillText(ch.title, 360, 818);
+  octx.fillStyle = "#666";
+  octx.font = "22px system-ui, sans-serif";
+  octx.fillText(ch.dateLabel + "  ❤️", 360, 858);
+
+  latestSelfieURL = off.toDataURL("image/png");
+  selfiePreview.src = latestSelfieURL;
+  selfieModal.classList.add("open");
+});
+
+document.getElementById("btn-download").addEventListener("click", () => {
+  if (!latestSelfieURL) return;
+  const a = document.createElement("a");
+  a.href = latestSelfieURL;
+  a.download = `our-journey-day-${currentDay + 1}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast("Selfie saved to phone! 📲");
+});
+
+document.getElementById("btn-close-selfie").addEventListener("click", () => {
+  selfieModal.classList.remove("open");
+});
+
+// Drawing Helpers
+function drawLandmark(c, type, w, h) {
+  c.save();
+  if (type === "eiffel") {
+    c.fillStyle = "rgba(35, 30, 45, 0.85)";
+    const cx = w * 0.5, base = h * 0.62;
+    c.beginPath();
+    c.moveTo(cx - 80, base);
+    c.quadraticCurveTo(cx - 18, base - 180, cx - 8, base - 320);
+    c.lineTo(cx + 8, base - 320);
+    c.quadraticCurveTo(cx + 18, base - 180, cx + 80, base);
+    c.closePath();
+    c.fill();
+    c.clearRect && 0;
+    c.fillStyle = "rgba(255, 220, 130, 0.6)";
+    for (let i = 0; i < 12; i++) {
+      c.fillRect(cx - 16 + (i % 2) * 26, base - 50 - i * 22, 4, 6);
+    }
+  } else if (type === "taj") {
+    const cx = w * 0.5, base = h * 0.62;
+    c.fillStyle = "#f5f3ef";
+    c.fillRect(cx - 120, base - 95, 240, 95);
+    // Dome
+    c.beginPath();
+    c.arc(cx, base - 95, 60, Math.PI, 0);
+    c.fill();
+    // Minarets
+    c.fillRect(cx - 160, base - 130, 14, 130);
+    c.fillRect(cx + 146, base - 130, 14, 130);
+    // Arch
+    c.fillStyle = "#9aa0a6";
+    c.beginPath();
+    c.arc(cx, base - 35, 28, Math.PI, 0);
+    c.lineTo(cx + 28, base);
+    c.lineTo(cx - 28, base);
+    c.fill();
+  } else if (type === "punjab") {
+    c.fillStyle = "#f9c74f";
+    c.fillRect(0, h * 0.48, w, h * 0.2);
+    c.fillStyle = "#d62828";
+    c.fillRect(w * 0.15, h * 0.45, 70, 50);
+    c.fillStyle = "#f77f00";
+    c.fillRect(w * 0.72, h * 0.45, 80, 55);
+  } else if (type === "kashmir") {
+    c.fillStyle = "#eef4f8";
+    c.beginPath();
+    c.moveTo(0, h * 0.62);
+    c.lineTo(w * 0.25, h * 0.26);
+    c.lineTo(w * 0.52, h * 0.58);
+    c.lineTo(w * 0.78, h * 0.22);
+    c.lineTo(w, h * 0.62);
+    c.closePath();
+    c.fill();
+  } else if (type === "newyear") {
+    // Stars
+    c.fillStyle = "#fff";
+    for (let i = 0; i < 40; i++) {
+      c.globalAlpha = 0.5 + 0.5 * Math.sin(Date.now() * 0.003 + i);
+      c.fillRect((i * 97) % w, (i * 53) % (h * 0.45), 2, 2);
+    }
+    c.globalAlpha = 1;
+    // Ice-Blue Glowing Tree
+    const cx = w * 0.5, base = h * 0.62;
+    const glow = c.createRadialGradient(cx, base - 120, 10, cx, base - 120, 160);
+    glow.addColorStop(0, "rgba(120, 225, 255, 0.8)");
+    glow.addColorStop(1, "rgba(120, 225, 255, 0)");
+    c.fillStyle = glow;
+    c.beginPath(); c.arc(cx, base - 120, 160, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#3a2d28";
+    c.fillRect(cx - 10, base - 70, 20, 70);
+    c.fillStyle = "#48cae4";
+    c.beginPath();
+    c.moveTo(cx, base - 230);
+    c.lineTo(cx - 85, base - 65);
+    c.lineTo(cx + 85, base - 65);
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+
+function drawCharacter(c, x, y, scale, role, ch, smile, mouthOpen) {
+  const custom = loadedImgs[role]?.[ch.outfit];
+  if (custom && custom.complete && custom.naturalWidth > 0) {
+    const ih = 150 * scale;
+    const iw = (custom.naturalWidth / custom.naturalHeight) * ih;
+    c.drawImage(custom, x - iw / 2, y - ih, iw, ih);
+    return;
+  }
+
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+
+  // Shadow
+  c.fillStyle = "rgba(0,0,0,0.3)";
+  c.beginPath(); c.ellipse(0, 0, 20, 7, 0, 0, Math.PI * 2); c.fill();
+
+  if (role === "girl") {
+    // Hair back
+    c.fillStyle = "#18151a";
+    c.beginPath(); c.ellipse(0, -76, 15, 24, 0, 0, Math.PI * 2); c.fill();
+    // Legs
+    c.fillStyle = "#c99672";
+    c.fillRect(-7, -28, 5, 26); c.fillRect(2, -28, 5, 26);
+    // Dress / Outfit
+    c.fillStyle = ch.gfDress;
+    c.beginPath();
+    c.moveTo(-12, -62); c.lineTo(12, -62);
+    c.lineTo(16, -24); c.lineTo(-16, -24);
+    c.closePath(); c.fill();
+    // Head
+    c.fillStyle = "#d9a57e";
+    c.beginPath(); c.arc(0, -78, 12, 0, Math.PI * 2); c.fill();
+    // Eyes & Smile
+    c.fillStyle = "#111";
+    c.fillRect(-5, -81, 2.5, 2.5); c.fillRect(2.5, -81, 2.5, 2.5);
+    c.strokeStyle = "#7a2c2c"; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(0, -75, 4, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
+  } else {
+    // Pants
+    c.fillStyle = ch.bfPants;
+    c.fillRect(-10, -34, 8, 32); c.fillRect(2, -34, 8, 32);
+    // Shirt / Jacket / Kurta
+    c.fillStyle = ch.bfShirt;
+    c.beginPath();
+    c.roundRect(-14, -68, 28, 38, 6); c.fill();
+    // Head
+    c.fillStyle = "#cf9870";
+    c.beginPath(); c.arc(0, -82, 13, 0, Math.PI * 2); c.fill();
+    // Curly hair
+    c.fillStyle = "#161417";
+    c.beginPath(); c.arc(0, -90, 13, Math.PI, 0); c.fill();
+    c.beginPath(); c.arc(-9, -89, 5, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(9, -89, 5, 0, Math.PI * 2); c.fill();
+    // Eyes
+    c.fillStyle = "#111";
+    c.fillRect(-5, -85, 2.5, 2.5); c.fillRect(2.5, -85, 2.5, 2.5);
+    // Mouth animation (only mouth moves when talking)
+    if (mouthOpen) {
+      c.fillStyle = "#4d1919";
+      c.beginPath(); c.ellipse(0, -77, 4, 3, 0, 0, Math.PI * 2); c.fill();
+    } else {
+      c.strokeStyle = "#4d1919"; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(0, -79, 4, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
+    }
+  }
+  c.restore();
+}
+
+function drawBubble(c, x, y, text) {
+  c.save();
+  c.font = "bold 13px system-ui, sans-serif";
+  const pad = 10;
+  const tw = c.measureText(text).width;
+  const bw = tw + pad * 2, bh = 30;
+  const bx = Math.max(10, Math.min(W - bw - 10, x - bw / 2));
+  const by = y - bh - 12;
+
+  c.fillStyle = "rgba(255,255,255,0.96)";
+  c.beginPath(); c.roundRect(bx, by, bw, bh, 12); c.fill();
+  c.fillStyle = "#1f2430";
+  c.textAlign = "left"; c.textBaseline = "middle";
+  c.fillText(text, bx + pad, by + bh / 2);
+  c.restore();
+}
+
+// Game Loop
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const ch = CHAPTERS[currentDay];
+
+  // Player Movement
+  let mx = joy.dx, my = joy.dy;
+  if (keys["arrowleft"] || keys["a"]) mx -= 1;
+  if (keys["arrowright"] || keys["d"]) mx += 1;
+  if (keys["arrowup"] || keys["w"]) my -= 1;
+  if (keys["arrowdown"] || keys["s"]) my += 1;
+  if (mx || my) {
+    const l = Math.hypot(mx, my);
+    player.x = Math.max(0.06, Math.min(0.94, player.x + (mx / l) * player.speed * dt));
+    player.y = Math.max(0.56, Math.min(0.88, player.y + (my / l) * player.speed * 0.65 * dt));
+  }
+
+  // Boyfriend Auto Dialogue & Mouth Movement
+  boy.talkTimer += dt;
+  if (boy.talkTimer > 3.6) {
+    boy.talkTimer = 0;
+    boy.lineIndex = (boy.lineIndex + 1) % ch.lines.length;
+  }
+  boy.mouthOpen = boy.talkTimer < 1.8 && Math.floor(now / 150) % 2 === 0;
+
+  // Animation timers
+  if (animState.type === "hug" || animState.type === "kiss") {
+    animState.timer -= dt;
+    if (animState.timer <= 0) animState.type = "none";
+  }
+
+  // Contextual Distances
+  const distBoy = Math.hypot(player.x - boy.x, player.y - boy.y);
+  const distVeh = Math.hypot(player.x - ch.vehicle.x, player.y - ch.vehicle.y);
+  const distTask = Math.hypot(player.x - ch.taskSpot.x, player.y - ch.taskSpot.y);
+  const distSelfie = Math.hypot(player.x - ch.selfieSpot.x, player.y - ch.selfieSpot.y);
+
+  btnHug.classList.toggle("show", distBoy < 0.16 && animState.type === "none");
+  btnKiss.classList.toggle("show", distBoy < 0.14 && animState.type === "none");
+  btnEnter.classList.toggle("show", distVeh < 0.16 || animState.type === "ride");
+  btnTask.classList.toggle("show", !taskDone && distTask < 0.16);
+  btnSelfie.classList.toggle("show", distSelfie < 0.22);
+
+  // Draw Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.62);
+  sky.addColorStop(0, ch.skyTop);
+  sky.addColorStop(1, ch.skyBot);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H * 0.62);
+
+  // Draw Landmark
+  drawLandmark(ctx, ch.landmark, W, H);
+
+  // Draw Ground
+  ctx.fillStyle = ch.ground;
+  ctx.fillRect(0, H * 0.62, W, H * 0.38);
+
+  // Draw Markers
+  const drawSpot = (sx, sy, color, label) => {
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(sx * W, sy * H, 28, 12, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 11px system-ui"; ctx.textAlign = "center";
+    ctx.fillText(label, sx * W, sy * H + 26);
+    ctx.restore();
+  };
+  if (!taskDone) drawSpot(ch.taskSpot.x, ch.taskSpot.y, "#f59e0b", "TASK");
+  drawSpot(ch.selfieSpot.x, ch.selfieSpot.y, "#10b981", "SELFIE");
+
+  // Vehicle
+  ctx.font = "44px serif";
+  ctx.textAlign = "center";
+  ctx.fillText(ch.vehicle.type === "car" ? "🚕" : "🏍️", ch.vehicle.x * W, ch.vehicle.y * H);
+
+  // Characters
+  let px = player.x * W, py = player.y * H;
+  let bx = boy.x * W, by = boy.y * H;
+  if (animState.type === "hug" || animState.type === "kiss") {
+    px = bx - 22; py = by;
+  } else if (animState.type === "ride") {
+    px = ch.vehicle.x * W - 14; py = ch.vehicle.y * H - 10;
+    bx = ch.vehicle.x * W + 14; by = ch.vehicle.y * H - 10;
+  }
+
+  drawCharacter(ctx, bx, by, 1.05, "boy", ch, true, boy.mouthOpen);
+  drawCharacter(ctx, px, py, 0.98, "girl", ch, true, false);
+
+  // Boyfriend Message Bubble
+  drawBubble(ctx, bx, by - 108, ch.lines[boy.lineIndex]);
+
+  // Snowfall on Kashmir
+  if (ch.landmark === "kashmir") {
+    ctx.fillStyle = "#fff";
+    for (const s of snowflakes) {
+      s.y += s.s * dt;
+      if (s.y > 1) { s.y = 0; s.x = Math.random(); }
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Hearts
+  ctx.font = "22px serif";
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    h.x += h.vx * dt; h.y += h.vy * dt; h.life -= dt;
+    if (h.life <= 0) { hearts.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.max(0, h.life / 1.4);
+    ctx.fillText("❤️", h.x * W, h.y * H);
+  }
+  ctx.globalAlpha = 1;
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
